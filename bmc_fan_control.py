@@ -44,6 +44,7 @@ class Config:
     cpu_slope: float
     min_duty: int
     safe_duty: int
+    cpu_sensors: tuple[str, ...] = ("CPU Temp",)
     metrics_file: str = ""
 
     def __post_init__(self):
@@ -87,8 +88,9 @@ class DiskControl:
 
 
 class Bmc:
-    def __init__(self, arguments, dry_run):
-        self.command = ["ipmitool", *arguments]
+    def __init__(self, config, dry_run):
+        self.command = ["ipmitool", *config.ipmitool]
+        self.cpu_sensors = config.cpu_sensors
         self.dry_run = dry_run
 
     def read(self, *arguments):
@@ -100,10 +102,12 @@ class Bmc:
             self.read(*arguments)
 
     def cpu_temperature(self):
-        line = self.read("-c", "sensor", "reading", "CPU Temp")
-        if not line:
+        """The warmest of the CPU sensors."""
+        lines = self.read("-c", "sensor", "reading", *self.cpu_sensors).splitlines()
+        # The BMC leaves out a sensor that has no reading.
+        if len(lines) != len(self.cpu_sensors):
             raise RuntimeError("the BMC has no reading for the CPU temperature")
-        return float(line.split(",")[1])
+        return max(float(line.split(",")[1]) for line in lines)
 
     def fan_speeds(self):
         """RPM by fan name, without the headers that have no fan."""
@@ -210,7 +214,7 @@ def main():
 
     try:
         config = Config(**tomllib.loads(options.config.read_text()))
-        bmc = Bmc(config.ipmitool, options.dry_run)
+        bmc = Bmc(config, options.dry_run)
         try:
             control(config, bmc)
         finally:

@@ -4,7 +4,7 @@ Controls the fans of a Supermicro server that has hard disks. One fan zone holds
 
 Every reading and command for the CPU and the fans goes through `ipmitool` to the BMC, the management controller on the motherboard. The program can therefore run in a virtual machine, such as a NAS with its disks passed through, where the CPU sensors of the host are out of reach. The disk temperatures come from `smartctl`.
 
-It is one Python file that uses only the standard library. It runs as a systemd service and has been used on an X11SSM-F board. Other boards with the same two fan zones and the same IPMI commands should work, but none has been tested. If you want fan curves, or need support for GPUs, NVMe disks or many board generations, look at [smfc](https://github.com/petersulyok/smfc).
+It is one Python file that uses only the standard library. It runs as a systemd service and has been used on an X11SSM-F board. Other Supermicro boards with the same two fan zones and the same IPMI commands should work, but none has been tested. Boards of other makes use other commands and will not work. If you want fan curves, or need support for GPUs, NVMe disks or many board generations, look at [smfc](https://github.com/petersulyok/smfc).
 
 ## What happens when something fails
 
@@ -30,10 +30,10 @@ sudo install -m 644 example.toml /etc/bmc-fan-control.toml
 sudo install -m 644 bmc-fan-control.service /etc/systemd/system/
 ```
 
-Edit `/etc/bmc-fan-control.toml`. Start with `ipmitool`, `disk_zone` and `cpu_zone`, and check that `ipmitool` with your arguments can read the CPU:
+Edit `/etc/bmc-fan-control.toml`. Start with `ipmitool`, `disk_zone`, `cpu_zone` and `cpu_sensors`. This lists the sensors, and it needs your `ipmitool` arguments too if the BMC is reached over the network:
 
 ```sh
-sudo ipmitool sensor reading "CPU Temp"
+sudo ipmitool sensor
 ```
 
 A BMC that is reached over the network needs a password. Put it in a file that only root can read and point to it with `-f`, because a password on the command line is visible to every user.
@@ -56,7 +56,7 @@ journalctl -fu bmc-fan-control
 
 [`example.toml`](example.toml) describes every setting. A fan speed is a duty in percent, which is the share of full power.
 
-Every rotating disk that the kernel shows as `sd*` counts towards the mean, including USB disks. Pick a `disk_target` that your disks can reach. If it is lower than your fans can manage, they end up at full speed and stay there. The mean hides differences between the disks, so look at the warmest one too.
+Every rotating disk that the kernel shows as `sd*` counts towards the mean, including USB disks. SSDs don't count, and neither do disks that a RAID controller hides. Pick a `disk_target` that your disks can reach. If it is lower than your fans can manage, they end up at full speed and stay there. The mean hides differences between the disks, so look at the warmest one too.
 
 The program adds to the duty, or takes from it, every two minutes. `disk_kp` decides how much it reacts to being off the target and `disk_kd` how much to a change in temperature. Lower `disk_kd` if the fans keep going up and down. When the disks are more than a degree below the target and not warming up quickly, the fans go straight to `min_duty`.
 

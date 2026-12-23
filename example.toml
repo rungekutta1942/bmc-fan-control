@@ -16,6 +16,10 @@ disk_kp = 3
 # Percentage points of duty to add when the mean rises by one degree a minute.
 disk_kd = 30
 
+# The names of the CPU temperature sensors in the BMC, as "ipmitool sensor"
+# shows them. The warmest one counts. A server with two CPUs usually has
+# "CPU1 Temp" and "CPU2 Temp".
+cpu_sensors = ["CPU Temp"]
 # The CPU fans run at min_duty up to cpu_base degrees, and get cpu_slope
 # percentage points more for each degree above it.
 cpu_base = 54

@@ -77,6 +77,22 @@ class ConfigTest(unittest.TestCase):
             fans.Config(**good | {"disk_tarket": 37})
 
 
+class CpuTemperatureTest(unittest.TestCase):
+    def read(self, output):
+        config = fans.Config(**vars(CONFIG) | {"cpu_sensors": ["CPU1 Temp", "CPU2 Temp"]})
+        with mock.patch("subprocess.run", return_value=mock.Mock(stdout=output)) as run:
+            temperature = fans.Bmc(config, False).cpu_temperature()
+        self.assertEqual(run.call_args.args[0][-2:], ["CPU1 Temp", "CPU2 Temp"])
+        return temperature
+
+    def test_the_warmest_counts(self):
+        self.assertEqual(self.read("CPU1 Temp,48\nCPU2 Temp,61\n"), 61)
+
+    def test_every_sensor_must_have_a_reading(self):
+        with self.assertRaises(RuntimeError):
+            self.read("CPU1 Temp,48\n")
+
+
 class DiskTemperatureTest(unittest.TestCase):
     def read(self, output, status=0):
         result = mock.Mock(stdout=output, returncode=status)
