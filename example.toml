@@ -1,0 +1,32 @@
+# Arguments that ipmitool needs to reach the BMC. Use [] on the server itself.
+# In a virtual machine, reach it over the network instead, for example:
+# ipmitool = ["-I", "lanplus", "-H", "192.0.2.10", "-U", "ADMIN", "-f", "/root/.ipmi-password"]
+ipmitool = []
+
+# Supermicro calls the fans FAN1, FAN2, ... zone 0 and FANA, FANB, ... zone 1.
+# Set these to where the fans of your disks and of your CPU are connected.
+disk_zone = 0
+cpu_zone = 1
+
+# The mean temperature to hold the hard disks at, in degrees Celsius.
+disk_target = 37
+# Percentage points of duty to add for each degree above the target, every two
+# minutes.
+disk_kp = 3
+# Percentage points of duty to add when the mean rises by one degree a minute.
+disk_kd = 30
+
+# The CPU fans run at min_duty up to cpu_base degrees, and get cpu_slope
+# percentage points more for each degree above it.
+cpu_base = 54
+cpu_slope = 6
+
+# The slowest that the fans may run, in percent. Too low, and the BMC takes the
+# fans for broken and runs them all at full speed.
+min_duty = 20
+# The speed of both zones when the program stops or fails, in percent. Nothing
+# regulates the fans at that point, so it must be enough for a busy server.
+safe_duty = 100
+
+# A file for the textfile collector of the Prometheus node exporter.
+# metrics_file = "/var/lib/prometheus/node-exporter/bmc-fan-control.prom"

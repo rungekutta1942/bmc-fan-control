@@ -1,0 +1,24 @@
+[Unit]
+Description=Fan control through the BMC
+Documentation=https://github.com/rungekutta1942/bmc-fan-control
+# The BMC may be on the network, and this order keeps the network up until the
+# service has set the safe speed at shutdown.
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/sbin/bmc-fan-control /etc/bmc-fan-control.toml
+Restart=always
+RestartSec=30
+# Stop only the program itself. It still has to run ipmitool for the safe speed.
+KillMode=mixed
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/prometheus/node-exporter
+
+[Install]
+WantedBy=multi-user.target
