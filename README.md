@@ -1,6 +1,6 @@
 # bmc-fan-control
 
-Controls the fans of a Supermicro server that has hard disks. One fan zone holds the disks at a mean temperature you choose, by speeding up or slowing down until they stay there. The other zone follows the temperature of the CPU.
+Controls the fans of a Supermicro server that has hard disks. One fan zone holds the disks at a mean temperature you choose, by speeding up or slowing down until they stay there, and speeds up when a single disk gets too warm. The other zone follows the temperature of the CPU.
 
 Every reading and command for the CPU and the fans goes through `ipmitool` to the BMC, the management controller on the motherboard. The program can therefore run in a virtual machine, such as a NAS with its disks passed through, where the CPU sensors of the host are out of reach. The disk temperatures come from `smartctl`.
 
@@ -56,9 +56,11 @@ journalctl -fu bmc-fan-control
 
 [`example.toml`](example.toml) describes every setting. A fan speed is a duty in percent, which is the share of full power.
 
-Every rotating disk that the kernel shows as `sd*` counts towards the mean, including USB disks. SSDs don't count, and neither do disks that a RAID controller hides. Pick a `disk_target` that your disks can reach. If it is lower than your fans can manage, they end up at full speed and stay there. The mean hides differences between the disks, so look at the warmest one too.
+Every rotating disk that the kernel shows as `sd*` counts towards the mean, including USB disks. SSDs don't count, and neither do disks that a RAID controller hides. Pick a `disk_target` that your disks can reach. If it is lower than your fans can manage, they end up at full speed and stay there. The mean can hide one hot disk, which is why `disk_max` sets a limit for the warmest one. When a disk is above that limit, the fans keep speeding up until it has cooled down, whatever the mean is.
 
-The program adds to the duty, or takes from it, every two minutes. `disk_kp` decides how much it reacts to being off the target and `disk_kd` how much to a change in temperature. Lower `disk_kd` if the fans keep going up and down. When the disks are more than a degree below the target and not warming up quickly, the fans go straight to `min_duty`.
+The program adds to the duty, or takes from it, every two minutes. `disk_kp` decides how much it reacts to being off the target and `disk_kd` how much to a change in temperature. Lower `disk_kd` if the fans keep going up and down. When the disks are more than a degree below the target and not warming up quickly, the fans go straight to `min_duty`, unless one disk is close to `disk_max`.
+
+Disks report whole degrees, and the fans would react every time one of them goes from 37 to 38. The mean is therefore averaged over three rounds. If it moves by half a degree or more, the program skips the averaging and reacts at once. With one or two disks there is no averaging.
 
 Watch the fans at `min_duty` before you settle on it. If a fan turns slower than the lower threshold in the BMC, the BMC treats it as broken and runs every fan at full speed. The log then says, for example, `zone 0 runs at 100% instead of 20%`, and `ipmitool sel list` shows which fan it was. Raise `min_duty`, or lower the threshold with `ipmitool sensor thresh`.
 

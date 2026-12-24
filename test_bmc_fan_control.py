@@ -56,6 +56,32 @@ class DiskControlTest(unittest.TestCase):
     def test_does_not_drop_while_the_disks_warm_up_fast(self):
         self.assertEqual(self.duties(20, 33, 35)[-1], 44)
 
+    def updated(self, start, *readings):
+        control = fans.DiskControl(CONFIG, start)
+        for reading in readings:
+            control.update(reading)
+        return control.duty
+
+    def test_averages_small_changes(self):
+        # One of six disks goes up a degree, and back.
+        still, flip = [37] * 6, [37] * 5 + [38]
+        self.assertEqual(self.updated(30, still, still, flip), 31)
+        self.assertEqual(self.updated(30, still, still, flip, still, still, still), 30)
+
+    def test_a_real_change_counts_at_once(self):
+        still, warmer = [37] * 6, [37] * 3 + [38] * 3
+        self.assertEqual(self.updated(30, still, still, still, warmer), 39)
+
+    def test_forgets_the_readings_from_before_standby(self):
+        before, after = [39] * 6, [39] * 4 + [38] * 2
+        self.assertEqual(self.updated(30, before, before, before, [], after), 25)
+
+    def test_the_warmest_disk_has_a_limit(self):
+        at_limit, above = [32, 32, 46], [32, 32, 48]
+        self.assertEqual(self.updated(30, at_limit, at_limit), 30)
+        self.assertEqual(self.updated(30, above, above), 42)
+        self.assertEqual(self.updated(30, at_limit, above), 66)
+
     def test_all_disks_in_standby(self):
         control = fans.DiskControl(CONFIG, 60)
         control.update([])
@@ -70,7 +96,8 @@ class ConfigTest(unittest.TestCase):
 
     def test_refuses_bad_values(self):
         good = vars(CONFIG)
-        for bad in ({"cpu_zone": 0}, {"min_duty": 0}, {"safe_duty": 10}, {"safe_duty": 101}):
+        for bad in ({"cpu_zone": 0}, {"min_duty": 0}, {"safe_duty": 10}, {"safe_duty": 101},
+                    {"disk_max": 37}):
             with self.assertRaises(ValueError):
                 fans.Config(**good | bad)
         with self.assertRaises(TypeError):
