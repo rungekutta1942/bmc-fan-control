@@ -1,33 +1,33 @@
 # bmc-fan-control
 
-Controls the fans of a Supermicro server that has hard disks. It speeds the disk fans up or down until the disks stay at a temperature you choose, and it sets the CPU fans from the temperature of the CPU.
+Temperature-based fan control for Supermicro servers with hard disks. The disk fans are regulated to hold the disks at a target temperature, and the CPU fans follow the CPU temperature.
 
-The program reads the CPU temperature and sets the fan speeds through the BMC, the management controller on the motherboard, with the command `ipmitool`. The disk temperatures come from `smartctl`. Because the BMC can be reached over the network, the program also works in a virtual machine that has the disks passed through to it, such as a NAS.
+The program uses `ipmitool` to read the CPU temperature and set the fan speeds through the BMC, and `smartctl` to read the disk temperatures. Since `ipmitool` can access the BMC over the network, the program can also run in a virtual machine with the disks passed through, such as a virtualised NAS.
 
-It is one Python file that uses only the standard library, and it runs as a systemd service.
+It is a single Python file with no dependencies outside the standard library, and runs as a systemd service.
 
-## Which servers it works on
+## Supported hardware
 
-The motherboard must have two groups of fans that the BMC controls separately. Supermicro calls them zones. The fans on the headers FAN1, FAN2 and so on are zone 0, and those on FANA, FANB and so on are zone 1. Connect the fans that cool the disks to one zone and those that cool the CPU to the other.
+The motherboard must have two fan zones that the BMC controls independently. On Supermicro boards, zone 0 consists of the numbered headers (FAN1, FAN2, ...) and zone 1 of the lettered headers (FANA, FANB, ...). Connect the disk fans to one zone and the CPU fans to the other.
 
-The program has only been used on an X11SSM-F. Most boards from the X10 to X13 and H10 to H13 generations take the same commands and should work too. X9, X14 and H14 boards take other commands and will not work, and neither will boards of other makes.
+The program has only been tested on an X11SSM-F. Most boards of the X10 to X13 and H10 to H13 generations accept the same IPMI commands and should also work. X9, X14 and H14 boards use different commands and are not supported, nor are boards from other manufacturers.
 
-If you have an X9, X14 or H14 board, or want fan curves or support for GPUs and NVMe disks, look at [smfc](https://github.com/petersulyok/smfc).
+For X9, X14 and H14 boards, or if you need fan curves or support for GPUs and NVMe drives, see [smfc](https://github.com/petersulyok/smfc).
 
-## What happens when something fails
+## Failure handling
 
-The BMC does not regulate the fans while this program is in charge. The program therefore sets both zones to a fixed safe speed before it stops. You choose that speed with the setting `safe_duty`.
+While the program is running, the BMC does not regulate the fans by temperature. The program therefore sets both zones to a fixed safe duty cycle, `safe_duty`, whenever it exits.
 
-- The program stops when the BMC doesn't answer, when the CPU temperature is missing, or when it can't read any disk at all. Systemd starts it again after 30 seconds.
-- If only some of the disks can't be read, it writes that to the log and carries on with the others.
-- `systemctl stop` and a normal shutdown also leave the fans at the safe speed.
-- After a reset of the BMC, the program takes control of the fans again, within about a minute from when the BMC answers.
+- The program exits if the BMC does not respond, if the CPU temperature is unavailable, or if none of the disks can be read. Systemd restarts it after 30 seconds.
+- If only some of the disks cannot be read, the program logs the error and continues with the rest.
+- `systemctl stop` and a normal shutdown also leave the fans at `safe_duty`.
+- After a BMC reset, the program resumes control within about a minute of the BMC becoming available.
 
-There are two cases where it can't set the safe speed. One is when the BMC doesn't answer. The other is when the machine or virtual machine that runs the program crashes. The fans then normally stay at their last speed until the program is back in control.
+The program cannot set `safe_duty` if the BMC is unreachable, or if the machine or virtual machine it runs on crashes. In those cases the fans normally stay at their last duty cycle until the program regains control.
 
-## Installing
+## Installation
 
-You need systemd, Python 3.11 or later, `ipmitool` and `smartmontools`. On Debian:
+The requirements are systemd, Python 3.11 or later, `ipmitool` and `smartmontools`. On Debian:
 
 ```sh
 sudo apt install ipmitool smartmontools
@@ -38,44 +38,46 @@ sudo install -m 644 example.toml /etc/bmc-fan-control.toml
 sudo install -m 644 bmc-fan-control.service /etc/systemd/system/
 ```
 
-### Reaching the BMC
+### BMC access
 
-If the program runs on the server itself, `ipmitool` finds the BMC without any options, and you can go on to the next step.
+When the program runs directly on the server, `ipmitool` uses the local IPMI interface and needs no further configuration.
 
-In a virtual machine, `ipmitool` has to log in to the BMC over the network, so it needs the address, the user name and the password. Save the password in a file that only root can read:
+In a virtual machine, `ipmitool` must connect to the BMC over the network, which requires an address, a user name and a password. Store the password in a file that only root can read:
 
 ```sh
 sudo install -m 600 /dev/null /root/.ipmi-password
 sudo nano /root/.ipmi-password
 ```
 
-Then put the options for `ipmitool` in `/etc/bmc-fan-control.toml`. The option `-f` gives it the name of the password file:
+Then set the `ipmitool` options in `/etc/bmc-fan-control.toml`, using `-f` to specify the password file:
 
 ```toml
 ipmitool = ["-I", "lanplus", "-H", "192.0.2.10", "-U", "ADMIN", "-f", "/root/.ipmi-password"]
 ```
 
-Don't write the password itself in that file with `-P`, because every user on the machine can read the configuration.
+Do not put the password in the configuration file with `-P`, because that file is world-readable.
 
-### Checking the settings
+### Verifying the configuration
 
-List the sensors of the BMC. In a virtual machine, add the same options as above after `ipmitool`:
+List the BMC sensors. In a virtual machine, add the connection options shown above.
 
 ```sh
 sudo ipmitool sensor
 ```
 
-Find the names of the fans and of the CPU temperature in the list, and set `disk_zone`, `cpu_zone` and `cpu_sensors` in `/etc/bmc-fan-control.toml` to match.
+Identify the fans and the CPU temperature sensors in the output, and set `disk_zone`, `cpu_zone` and `cpu_sensors` in `/etc/bmc-fan-control.toml` accordingly.
 
-Then do a dry run, which leaves the fans alone. It prints a line every minute with the temperatures and the speeds that it would set. Look at the first few lines only. The fans don't follow the program in a dry run, so its speed for the disk fans drifts away over time.
+Then do a dry run, which prints the temperatures and the calculated duty cycles once a minute without changing the fan speeds:
 
 ```sh
 sudo bmc-fan-control --dry-run /etc/bmc-fan-control.toml
 ```
 
+Only the first few lines are representative. The calculated duty cycles are not applied, so the control loop gets no feedback and the value for the disk fans drifts over time.
+
 ### Starting the service
 
-Stop any other program that controls the fans first.
+Stop any other fan control software before starting the service.
 
 ```sh
 sudo systemctl daemon-reload
@@ -83,53 +85,53 @@ sudo systemctl enable --now bmc-fan-control.service
 journalctl -fu bmc-fan-control
 ```
 
-## Choosing the settings
+## Configuration
 
-[`example.toml`](example.toml) describes every setting. Fan speeds are given as a duty, which is a percentage of full power.
+All settings are documented in [`example.toml`](example.toml). Fan speeds are specified as PWM duty cycles in percent.
 
 ### Disk temperatures
 
-`disk_target` is the mean temperature that the program aims for. Choose one that your fans can reach, because they run at full speed all the time if they can't.
+`disk_target` is the target for the mean disk temperature. Choose a value that the fans can achieve, otherwise they will run at full speed continuously.
 
-`disk_max` is a limit for the warmest disk, since a mean can hide one hot disk. While any disk is above the limit, the fans keep speeding up, even if the mean is on target.
+`disk_max` is the limit for the warmest disk, since the mean can hide a single hot disk. While any disk exceeds this limit, the fan speed keeps increasing even if the mean is on target.
 
-The program looks at every hard disk that Linux shows as `sd` and a letter, including USB disks. It leaves out SSDs and disks in standby, and it can't see disks that a RAID controller hides.
+The program monitors all rotational disks that Linux exposes as `/dev/sd*`, including USB disks. SSDs and disks in standby are ignored. Disks hidden behind a RAID controller are not detected.
 
-### How the disk fans react
+### Disk fan control loop
 
-Once a minute, the program raises or lowers the duty of the disk fans by a few percentage points. Two settings decide by how much:
+Once a minute, the program adjusts the duty cycle of the disk fans by the sum of two terms:
 
-- `disk_kp` is for the distance from the target. With 1.5, disks that are 2 degrees too warm add 3 points every minute.
-- `disk_kd` is for changes in temperature. With 15, disks that warm up by 1 degree add 15 points, and disks that cool down by 1 degree take 15 away.
+- `disk_kp` is multiplied by the deviation from the target. With a value of 1.5, disks that are 2 °C too warm add 3 percentage points every minute.
+- `disk_kd` is multiplied by the change in temperature since the previous adjustment. With a value of 15, a rise of 1 °C adds 15 percentage points and a fall of 1 °C subtracts 15.
 
-Lower `disk_kd` if the fans keep going up and down.
+If the fan speed oscillates, reduce `disk_kd`.
 
-When the disks are more than a degree below the target, the fans go straight to `min_duty`. They don't if the disks are warming up fast or one of them is close to `disk_max`.
+When the disks are more than 1 °C below the target, the duty cycle drops directly to `min_duty`, unless the temperature is rising quickly or a disk is within 1 °C of `disk_max`.
 
-Disks report whole degrees, and without averaging the fans would react every time one disk goes from 37 to 38. The program therefore uses the average of the last five minutes. If the mean moves by 0.8 degrees or more, it skips the averaging and reacts at once. With only one disk it never averages.
+Disks report temperature in whole degrees, so a single disk going from 37 to 38 °C would be enough to trigger an adjustment. To suppress this quantisation noise, the program uses a five-minute moving average of the mean temperature. A deviation of 0.8 °C or more from the average is treated as a real change and takes effect immediately. As a result, averaging has no effect with a single disk.
 
-### The lowest speed
+### Minimum duty cycle
 
-Try `min_duty` before you settle on it. The BMC has a lowest allowed speed for each fan. If a fan turns slower than that, the BMC takes it for broken and runs every fan at full speed. The log then has a line such as `zone 0 runs at 100% instead of 20%`, and `ipmitool sel list` shows which fan it was.
+Test `min_duty` before relying on it. The BMC has a lower speed threshold for each fan, and if a fan drops below its threshold, the BMC assumes that it has failed and runs all fans at full speed. The log then contains a line such as `zone 0 runs at 100% instead of 20%`, and `ipmitool sel list` shows which fan triggered it.
 
-Raise `min_duty` if that happens, or lower the limits in the BMC. This sets the three lower limits of FAN4 to 0, 100 and 200 RPM:
+If this happens, increase `min_duty` or lower the thresholds in the BMC. The following command sets the lower non-recoverable, critical and non-critical thresholds of FAN4 to 0, 100 and 200 RPM:
 
 ```sh
 sudo ipmitool sensor thresh FAN4 lower 0 100 200
 ```
 
-## Monitoring with Prometheus
+## Prometheus metrics
 
-The program can write its readings to a file that the Prometheus [node_exporter](https://github.com/prometheus/node_exporter) picks up. Set `metrics_file` to a name that ends in `.prom`, in the directory that node_exporter reads with its textfile collector. On Debian that is `/var/lib/prometheus/node-exporter`. The service is only allowed to write there, so change `ReadWritePaths` in `bmc-fan-control.service` if you use another directory.
+The program can export metrics through the textfile collector of the Prometheus [node_exporter](https://github.com/prometheus/node_exporter). Set `metrics_file` to a path ending in `.prom` in the collector's directory, which is `/var/lib/prometheus/node-exporter` on Debian. The systemd unit only permits writes to that directory, so update `ReadWritePaths` in `bmc-fan-control.service` if you use a different one.
 
-| Metric | Meaning |
+| Metric | Description |
 |---|---|
-| `bmc_fan_disk_temperature_celsius{disk}` | temperature of each disk that is not in standby |
-| `bmc_fan_cpu_temperature_celsius` | temperature of the CPU |
-| `bmc_fan_duty_percent{zone}` | duty of each zone in percent, as the BMC reports it |
-| `bmc_fan_speed_rpm{fan}` | speed of each fan in RPM |
+| `bmc_fan_disk_temperature_celsius{disk}` | Temperature of each disk that is not in standby |
+| `bmc_fan_cpu_temperature_celsius` | CPU temperature, from the warmest sensor |
+| `bmc_fan_duty_percent{zone}` | Duty cycle of each zone, as reported by the BMC |
+| `bmc_fan_speed_rpm{fan}` | Speed of each fan |
 
-The file is written every minute, and no longer when the program fails. This expression for an alert finds a file that is more than ten minutes old:
+The file is updated once a minute and becomes stale if the program fails. The following alert expression matches when the file is more than ten minutes old:
 
 ```
 time() - node_textfile_mtime_seconds{file=~".*/bmc-fan-control.prom"} > 600
@@ -137,15 +139,17 @@ time() - node_textfile_mtime_seconds{file=~".*/bmc-fan-control.prom"} > 600
 
 ## Development
 
+Run the tests with:
+
 ```sh
 python3 -m unittest
 ```
 
-The tests use a fake `ipmitool` and `smartctl`, so they run on any Linux machine.
+They use mock versions of `ipmitool` and `smartctl`, and run on any Linux machine.
 
 ## Credits
 
-The control method is based on `spinpid2.sh`, a script for FreeNAS by Glorious1. No code was taken from it.
+The control algorithm is based on `spinpid2.sh`, a FreeNAS script by Glorious1. No code was copied from it.
 
 ## Licence
 
