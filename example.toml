@@ -1,38 +1,48 @@
-# Arguments that ipmitool needs to reach the BMC. Use [] on the server itself.
-# In a virtual machine, reach it over the network instead, for example:
+# Connection options for ipmitool. Leave the list empty when the program runs
+# directly on the server. To connect to the BMC over the network, for example from
+# a virtual machine:
 # ipmitool = ["-I", "lanplus", "-H", "192.0.2.10", "-U", "ADMIN", "-f", "/root/.ipmi-password"]
 ipmitool = []
 
-# Supermicro calls the fans FAN1, FAN2, ... zone 0 and FANA, FANB, ... zone 1.
-# Set these to where the fans of your disks and of your CPU are connected.
+# Zones that the disk fans and the CPU fans are connected to. On Supermicro
+# boards, zone 0 consists of the numbered headers (FAN1, FAN2, ...) and zone 1 of
+# the lettered headers (FANA, FANB, ...).
 disk_zone = 0
 cpu_zone = 1
 
-# The mean temperature to hold the hard disks at, in degrees Celsius.
+# Target for the mean disk temperature, in degrees Celsius.
 disk_target = 37
-# The limit for the warmest disk, in degrees Celsius. The fans speed up when a
-# disk is above it, even if the mean is on target.
+# Limit for the warmest disk, in degrees Celsius. Must be higher than disk_target.
+# While any disk exceeds the limit, the fan speed increases even if the mean is on
+# target.
 disk_max = 46
-# Percentage points of duty to add every minute, for each degree above the target.
+# Proportional gain: percentage points added to the duty cycle of the disk fans
+# every minute, per degree that the mean disk temperature is above disk_target.
+# Below disk_target, the same amount is subtracted.
 disk_kp = 1.5
-# Percentage points of duty to add once, for each degree that the disks warm up.
+# Derivative gain: percentage points added to the duty cycle of the disk fans per
+# degree that the mean disk temperature has risen since the previous adjustment.
+# If it has fallen, the same amount is subtracted.
 disk_kd = 15
 
-# The names of the CPU temperature sensors in the BMC, as "ipmitool sensor"
-# shows them. The warmest one counts. A server with two CPUs usually has
-# "CPU1 Temp" and "CPU2 Temp".
+# Names of the CPU temperature sensors, exactly as shown by "ipmitool sensor". If
+# more than one is configured, the highest reading is used. Boards with two CPUs
+# usually have "CPU1 Temp" and "CPU2 Temp".
 cpu_sensors = ["CPU Temp"]
-# The CPU fans run at min_duty up to cpu_base degrees, and get cpu_slope
-# percentage points more for each degree above it.
+# Fan curve for the CPU fans. The duty cycle is min_duty up to cpu_base degrees
+# Celsius, and increases by cpu_slope percentage points per degree above cpu_base.
 cpu_base = 54
 cpu_slope = 6
 
-# The slowest that the fans may run, in percent. Too low, and the BMC takes the
-# fans for broken and runs them all at full speed.
+# Minimum duty cycle for both zones, in percent. If the value is too low, a fan can
+# drop below its lower speed threshold in the BMC, which then assumes that the fan
+# has failed and runs all fans at full speed.
 min_duty = 20
-# The speed of both zones when the program stops or fails, in percent. Nothing
-# regulates the fans at that point, so it must be enough for a busy server.
+# Fixed duty cycle for both zones after the program exits, in percent. The fans are
+# not regulated by temperature in this state, so the value must provide sufficient
+# cooling under full load.
 safe_duty = 100
 
-# A file for the textfile collector of the Prometheus node exporter.
+# Output file for the textfile collector of the Prometheus node_exporter. The name
+# must end in .prom. Metrics are disabled by default.
 # metrics_file = "/var/lib/prometheus/node-exporter/bmc-fan-control.prom"
