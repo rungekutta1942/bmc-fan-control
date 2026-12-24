@@ -22,9 +22,9 @@ from pathlib import Path
 from statistics import mean
 
 # Seconds between two adjustments of the disk fans. Disks are heavy and take many
-# minutes to change temperature. disk_kp counts per round, so another interval
-# also needs another disk_kp.
-DISK_INTERVAL = 120
+# minutes to change temperature. disk_kp is added in every round, so the unit of
+# that setting is only right while a round is a minute.
+DISK_INTERVAL = 60
 
 # Seconds between two adjustments of the CPU fans. A CPU heats up in seconds. The
 # number of these rounds in a disk round is DISK_INTERVAL // CPU_INTERVAL.
@@ -36,7 +36,7 @@ COMMAND_TIMEOUT = 20
 
 # Disks report whole degrees, so the mean of six disks moves by 0.17 when one of
 # them goes from 37 to 38. The mean over this many rounds hides most of that.
-AVERAGED_ROUNDS = 3
+AVERAGED_ROUNDS = 5
 
 # Averaging makes the program react later. A mean that is this many degrees away
 # from the average is a real change, and it counts at once. With one or two disks
@@ -131,11 +131,9 @@ class DiskControl:
                     max(temperatures) - self.config.disk_max)
         change = 0 if self.error is None else error - self.error
         self.error = error
-        # disk_kd is per degree a minute, and "change" is per round. Rounding to
-        # whole points gives a dead band, so that the fans do not follow every
-        # small change.
-        step = round(self.config.disk_kp * error
-                     + self.config.disk_kd * change / (DISK_INTERVAL / 60))
+        # Rounding to whole points gives a dead band, so that the fans do not
+        # follow every small change.
+        step = round(self.config.disk_kp * error + self.config.disk_kd * change)
         # A step up means that the disks are warming up fast, so do not drop then.
         if error < -COOL_MARGIN and step < 0:
             self.duty = self.config.min_duty

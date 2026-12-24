@@ -13,11 +13,10 @@ disk_target = 37
 # The limit for the warmest disk, in degrees Celsius. The fans speed up when a
 # disk is above it, even if the mean is on target.
 disk_max = 46
-# Percentage points of duty to add for each degree above the target, every two
-# minutes.
-disk_kp = 3
-# Percentage points of duty to add when the disks warm up by one degree a minute.
-disk_kd = 30
+# Percentage points of duty to add every minute, for each degree above the target.
+disk_kp = 1.5
+# Percentage points of duty to add once, for each degree that the disks warm up.
+disk_kd = 15
 
 # The names of the CPU temperature sensors in the BMC, as "ipmitool sensor"
 # shows them. The warmest one counts. A server with two CPUs usually has

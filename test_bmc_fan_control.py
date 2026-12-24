@@ -41,10 +41,10 @@ class DiskControlTest(unittest.TestCase):
         self.assertEqual(self.duties(30, 37, 37, 37), [30, 30, 30])
 
     def test_speeds_up_while_too_warm(self):
-        self.assertEqual(self.duties(30, 39, 39), [36, 42])
+        self.assertEqual(self.duties(30, 39, 39), [33, 36])
 
     def test_reacts_to_the_change(self):
-        self.assertEqual(self.duties(30, 37, 38), [30, 48])
+        self.assertEqual(self.duties(30, 37, 39), [30, 63])
 
     def test_stays_within_the_limits(self):
         self.assertEqual(self.duties(95, 45), [100])
@@ -54,7 +54,7 @@ class DiskControlTest(unittest.TestCase):
         self.assertEqual(self.duties(60, 35), [20])
 
     def test_does_not_drop_while_the_disks_warm_up_fast(self):
-        self.assertEqual(self.duties(20, 33, 35)[-1], 44)
+        self.assertEqual(self.duties(20, 33, 35)[-1], 47)
 
     def updated(self, start, *readings):
         control = fans.DiskControl(CONFIG, start)
@@ -63,24 +63,24 @@ class DiskControlTest(unittest.TestCase):
         return control.duty
 
     def test_averages_small_changes(self):
-        # One of six disks goes up a degree, and back.
+        # One of six disks goes up a degree.
         still, flip = [37] * 6, [37] * 5 + [38]
         self.assertEqual(self.updated(30, still, still, flip), 31)
-        self.assertEqual(self.updated(30, still, still, flip, still, still, still), 30)
+        self.assertEqual(self.updated(30, still, flip, flip), 32)
 
     def test_a_real_change_counts_at_once(self):
         still, warmer = [37] * 6, [37] * 3 + [38] * 3
-        self.assertEqual(self.updated(30, still, still, still, warmer), 39)
+        self.assertEqual(self.updated(30, still, still, still, warmer), 38)
 
     def test_forgets_the_readings_from_before_standby(self):
         before, after = [39] * 6, [39] * 4 + [38] * 2
-        self.assertEqual(self.updated(30, before, before, before, [], after), 25)
+        self.assertEqual(self.updated(30, before, before, before, [], after), 22)
 
     def test_the_warmest_disk_has_a_limit(self):
         at_limit, above = [32, 32, 46], [32, 32, 48]
         self.assertEqual(self.updated(30, at_limit, at_limit), 30)
-        self.assertEqual(self.updated(30, above, above), 42)
-        self.assertEqual(self.updated(30, at_limit, above), 66)
+        self.assertEqual(self.updated(30, above, above), 36)
+        self.assertEqual(self.updated(30, at_limit, above), 63)
 
     def test_all_disks_in_standby(self):
         control = fans.DiskControl(CONFIG, 60)
@@ -187,10 +187,10 @@ class ProgramTest(unittest.TestCase):
         process = self.start()
         self.assertIn("taking over", process.stdout.readline())
         self.assertIn("zone 0", process.stdout.readline())
-        self.assertIn("disks 40 °C, duty 48%; CPU 60 °C, duty 56%; FAN1 400 RPM", process.stdout.readline())
+        self.assertIn("disks 40 °C, duty 43%; CPU 60 °C, duty 56%; FAN1 400 RPM", process.stdout.readline())
         process.send_signal(signal.SIGTERM)
         self.assertEqual(process.wait(10), 0)
-        self.assertEqual(self.writes()[:3], ["raw 0x30 0x45 1 1", "raw 0x30 0x70 0x66 1 0 48",
+        self.assertEqual(self.writes()[:3], ["raw 0x30 0x45 1 1", "raw 0x30 0x70 0x66 1 0 43",
                                              "raw 0x30 0x70 0x66 1 1 56"])
         self.assertEqual(self.writes()[-2:], self.SAFE)
 
@@ -205,7 +205,7 @@ class ProgramTest(unittest.TestCase):
     def test_dry_run_changes_nothing(self):
         process = self.start("--dry-run")
         process.stdout.readline()
-        self.assertEqual(process.stdout.readline(), "zone 0 runs at 39% instead of 48%\n")
+        self.assertEqual(process.stdout.readline(), "zone 0 runs at 39% instead of 43%\n")
         self.assertIn("disks 40", process.stdout.readline())
         process.send_signal(signal.SIGTERM)
         process.wait(10)
