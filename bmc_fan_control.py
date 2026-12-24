@@ -39,9 +39,10 @@ COMMAND_TIMEOUT = 20
 AVERAGED_ROUNDS = 5
 
 # Averaging makes the program react later. A mean that is this many degrees away
-# from the average is a real change, and it counts at once. With one or two disks
-# every change is that large, so their readings are never averaged.
-REAL_CHANGE = 0.5
+# from the average is a real change, and it counts at once. Half a degree is too
+# little, because three of six disks can go up a degree in the same minute by
+# chance. A single disk always changes by more than this, so it is never averaged.
+REAL_CHANGE = 0.8
 
 # When the disks are this many degrees below their limits, the fans go straight
 # to min_duty. The normal steps would take many rounds to get there.

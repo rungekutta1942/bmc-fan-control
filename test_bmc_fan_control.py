@@ -69,8 +69,9 @@ class DiskControlTest(unittest.TestCase):
         self.assertEqual(self.updated(30, still, flip, flip), 32)
 
     def test_a_real_change_counts_at_once(self):
-        still, warmer = [37] * 6, [37] * 3 + [38] * 3
-        self.assertEqual(self.updated(30, still, still, still, warmer), 38)
+        still, half, most = [37] * 6, [37] * 3 + [38] * 3, [37] + [38] * 5
+        self.assertEqual(self.updated(30, still, still, still, half), 32)
+        self.assertEqual(self.updated(30, still, still, still, most), 44)
 
     def test_forgets_the_readings_from_before_standby(self):
         before, after = [39] * 6, [39] * 4 + [38] * 2

@@ -106,7 +106,7 @@ Lower `disk_kd` if the fans keep going up and down.
 
 When the disks are more than a degree below the target, the fans go straight to `min_duty`. They don't if the disks are warming up fast or one of them is close to `disk_max`.
 
-Disks report whole degrees, and without averaging the fans would react every time one disk goes from 37 to 38. The program therefore uses the average of the last five minutes. If the mean moves by half a degree or more, it skips the averaging and reacts at once. With only one or two disks it never averages.
+Disks report whole degrees, and without averaging the fans would react every time one disk goes from 37 to 38. The program therefore uses the average of the last five minutes. If the mean moves by 0.8 degrees or more, it skips the averaging and reacts at once. With only one disk it never averages.
 
 ### The lowest speed
 
